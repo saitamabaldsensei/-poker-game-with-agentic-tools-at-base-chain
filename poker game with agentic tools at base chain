@@ -1,0 +1,106 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract BasePokerAI {
+
+    address public owner;
+
+    struct PokerTable {
+        uint256 id;
+        uint256 entryFee;
+        uint256 maxPlayers;
+        address[] players;
+        bool active;
+    }
+
+    mapping(uint256 => PokerTable) public tables;
+    mapping(address => uint256) public playerWins;
+    mapping(address => uint256) public playerGames;
+
+    uint256 public tableCount;
+
+    event TableCreated(uint256 tableId);
+    event PlayerJoined(uint256 tableId, address player);
+    event GameResult(address winner, uint256 tableId);
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function createTable(
+        uint256 entryFee,
+        uint256 maxPlayers
+    ) external {
+        require(maxPlayers >= 2 && maxPlayers <= 6);
+        require(entryFee == 0, "Demo uses free tables");
+
+        tableCount++;
+
+        PokerTable storage t = tables[tableCount];
+        t.id = tableCount;
+        t.entryFee = entryFee;
+        t.maxPlayers = maxPlayers;
+        t.active = true;
+
+        emit TableCreated(tableCount);
+    }
+
+    function joinTable(uint256 tableId) external {
+        PokerTable storage t = tables[tableId];
+
+        require(t.active, "Table inactive");
+        require(t.players.length < t.maxPlayers, "Table full");
+
+        for (uint256 i = 0; i < t.players.length; i++) {
+            require(t.players[i] != msg.sender, "Already joined");
+        }
+
+        t.players.push(msg.sender);
+        playerGames[msg.sender]++;
+
+        emit PlayerJoined(tableId, msg.sender);
+    }
+
+    // Demo-only result reporting.
+    // Production requires verified game logic.
+    function declareWinner(
+        uint256 tableId,
+        address winner
+    ) external {
+        require(msg.sender == owner, "Only admin");
+
+        PokerTable storage t = tables[tableId];
+        require(t.active, "Table inactive");
+
+        bool found = false;
+
+        for (uint256 i = 0; i < t.players.length; i++) {
+            if (t.players[i] == winner) {
+                found = true;
+            }
+        }
+
+        require(found, "Winner not in table");
+
+        playerWins[winner]++;
+        t.active = false;
+
+        emit GameResult(winner, tableId);
+    }
+
+    function getPlayers(
+        uint256 tableId
+    ) external view returns (address[] memory) {
+        return tables[tableId].players;
+    }
+
+    function getPlayerStats(
+        address player
+    ) external view returns (uint256, uint256) {
+        return (
+            playerGames[player],
+            playerWins[player]
+        );
+    }
+}
